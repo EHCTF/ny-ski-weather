@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>After Hours WX — NY Ski Resort Weather &amp; Models</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #070d18;
+      --panel: rgba(13, 23, 41, 0.88);
+      --panel-2: rgba(19, 34, 60, 0.92);
+      --border: rgba(148, 163, 184, 0.18);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --good: #34d399;
+      --warn: #fbbf24;
+      --bad: #f87171;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top, #10203c 0%, var(--bg) 62%);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    #snow-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app-wrap {
+      position: relative;
+      z-index: 1;
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 18px 16px 48px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 20px;
+      backdrop-filter: blur(10px);
+      margin-bottom: 14px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.55rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand .sub {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-top: 3px;
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button, select, input[type="number"] {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 0.86rem;
+      cursor: pointer;
+    }
+
+    button:hover { border-color: var(--accent); }
+    button.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent);
+      color: #e0f2fe;
+      font-weight: 600;
+    }
+
+    .diag-bar {
+      font-size: 0.8rem;
+      color: var(--muted);
+      background: rgba(9, 16, 30, 0.8);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 14px;
+      margin-bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .region-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .resort-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 18px;
+      max-height: 150px;
+      overflow-y: auto;
+      padding: 6px;
+      background: rgba(9, 16, 30, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    .resort-tab {
+      font-size: 0.8rem;
+      padding: 5px 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .elev-pill {
+      font-size: 0.72rem;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+      padding: 1px 6px;
+      border-radius: 999px;
+    }
+
+    .alert-banner {
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      border: 1px solid var(--border);
+      background: rgba(251, 191, 36, 0.12);
+      border-color: rgba(251, 191, 36, 0.45);
+    }
+
+    .alert-banner.none {
+      background: rgba(52, 211, 153, 0.08);
+      border-color: rgba(52, 211, 153, 0.25);
+      color: var(--muted);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      backdrop-filter: blur(8px);
+      margin-bottom: 16px;
+    }
+
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 1.08rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .kpi {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .kpi .label { font-size: 0.75rem; color: var(--muted); }
+    .kpi .val { font-size: 1.15rem; font-weight: 700; margin-top: 3px; }
+    .kpi .sub-note { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+
+    .links-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .links-row a {
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.84rem;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      padding: 5px 10px;
+      border-radius: 8px;
+    }
+
+    .links-row a:hover { background: rgba(56, 189, 248, 0.2); }
+
+    .periods-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      max-height: 290px;
+      overflow-y: auto;
+    }
+
+    .period-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 0.82rem;
+    }
+
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      font-size: 0.85rem;
+    }
+
+    .controls-bar label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+    }
+
+    .gust-badge-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      font-size: 0.76rem;
+    }
+
+    .gust-pill {
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+    }
+
+    .gust-pill.raw { border-color: rgba(52, 211, 153, 0.45); color: #a7f3d0; }
+    .gust-pill.fallback { border-color: rgba(251, 191, 36, 0.45); color: #fde68a; }
+    .gust-pill.missing { border-color: rgba(248, 113, 113, 0.45); color: #fecaca; }
+
+    .chart-box {
+      position: relative;
+      height: 260px;
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="snow-canvas"></canvas>
+
+  <div class="app-wrap">
+    <header>
+      <div class="brand">
+        <h1>After Hours WX</h1>
+        <div class="sub">Weather Forecasts for the 716 · @afterhourswx_ · New York Ski Resort Weather &amp; Models</div>
+      </div>
+      <div class="header-actions">
+        <button id="snow-toggle-btn" class="active" type="button">Snowfall BG: On</button>
+        <button id="refresh-btn" type="button">Refresh Live Data</button>
+      </div>
+    </header>
+
+    <div class="diag-bar" id="diag-bar">
+      <span id="diag-status">Initializing live feeds...</span>
+      <span id="diag-live-json">Checking ./data/resorts_live.json...</span>
+    </div>
+
+    <div class="region-tabs" id="region-tabs"></div>
+    <div class="resort-tabs" id="resort-tabs"></div>
+
+    <div id="alerts-box" class="alert-banner none">Checking active NWS alerts...</div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>
+          <span id="resort-title">Select a Resort</span>
+          <span id="resort-location" style="font-size:0.85rem;color:var(--muted);font-weight:400;"></span>
+        </h2>
+        <div class="kpi-row">
+          <div class="kpi">
+            <div class="label">Current Summit Temp</div>
+            <div class="val" id="cur-temp">—</div>
+            <div class="sub-note" id="cur-wind">Wind: —</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Base Depth</div>
+            <div class="val" id="op-base">—</div>
+            <div class="sub-note" id="op-base-note">No 2026–27 report yet</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Seasonal Snow</div>
+            <div class="val" id="op-season">—</div>
+            <div class="sub-note" id="op-ops-note">Terrain/Lifts: No report yet</div>
+          </div>
+        </div>
+        <div class="links-row" id="resort-links"></div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>NWS 72-Hour Spot Forecast</span>
+          <span id="nws-grid-info" style="font-size:0.78rem;color:var(--muted);font-weight:400;"></span>
+        </h2>
+        <div class="periods-list" id="nws-periods">Loading NWS forecast...</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>NWS Event Snowfall Range &amp; Spot Breakdown</span>
+        <a href="https://www.wpc.ncep.noaa.gov/Prob_Precip/" target="_blank" rel="noopener noreferrer" style="font-size:0.82rem;color:var(--accent);">
+          NOAA WPC Prob Precip ↗
+        </a>
+      </h2>
+      <div class="kpi-row" id="nws-snow-range">
+        <div class="kpi"><div class="label">Low-End (10th)</div><div class="val" id="snow-low">—</div><div class="sub-note">Conservative</div></div>
+        <div class="kpi"><div class="label">Expected NWS</div><div class="val" id="snow-exp">—</div><div class="sub-note">Most likely</div></div>
+        <div class="kpi"><div class="label">High-End (90th)</div><div class="val" id="snow-high">—</div><div class="sub-note">Upside / band</div></div>
+        <div class="kpi"><div class="label">6h / 12h Spot</div><div class="val" id="snow-6-12">—</div><div class="sub-note">Short-term grid</div></div>
+        <div class="kpi"><div class="label">24h / 48h Spot</div><div class="val" id="snow-24-48">—</div><div class="sub-note">1–2 day grid</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Multi-Model Snowfall Guidance (Run Totals)</h2>
+      <div class="controls-bar">
+        <label>
+          Window:
+          <select id="snow-window-select">
+            <option value="48">Next 48 Hours</option>
+            <option value="72" selected>Next 72 Hours</option>
+            <option value="full">Full Model Run</option>
+          </select>
+        </label>
+        <label>
+          Calculation Mode:
+          <select id="slr-mode-select">
+            <option value="raw10" selected>Model Snow (10:1 baseline) + Custom SLR</option>
+            <option value="qpf">Liquid QPF (in) × Custom SLR</option>
+          </select>
+        </label>
+        <label>
+          Custom SLR for <strong id="slr-resort-label">Resort</strong>:
+          <input type="number" id="slr-input" min="3" max="40" step="1" value="10" style="width:68px;" /> : 1
+        </label>
+        <span id="qpf-readout" style="font-size:0.8rem;color:var(--muted);">QPF: —</span>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:0;">
+        <div>
+          <div style="font-size:0.88rem;font-weight:600;margin-bottom:6px;">High-Resolution Models (HRRR, RGEM)</div>
+          <div class="chart-box"><canvas id="highres-snow-chart"></canvas></div>
+        </div>
+        <div>
+          <div style="font-size:0.88rem;font-weight:600;margin-bottom:6px;">Global Models (GFS, ECMWF IFS, CMC)</div>
+          <div class="chart-box"><canvas id="global-snow-chart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Model Surface Winds (10 m) — Max Sustained vs. Peak Gust</span>
+        <span style="font-size:0.78rem;color:var(--muted);font-weight:400;">10 m standard surface wind (mph)</span>
+      </h2>
+      <div class="kpi-row" style="margin-bottom:12px;">
+        <div class="kpi">
+          <div class="label">Peak Model Gust (Window)</div>
+          <div class="val" id="wind-peak-gust">—</div>
+          <div class="sub-note" id="wind-peak-model">Across available models</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Lift &amp; Snowmaking Impact</div>
+          <div class="val" id="wind-impact-status">—</div>
+          <div class="sub-note" id="wind-impact-detail">Evaluates sustained wind &amp; gusts</div>
+        </div>
+      </div>
+      <div class="chart-box"><canvas id="wind-chart"></canvas></div>
+      <div class="gust-badge-list" id="gust-status-badges"></div>
+    </div>
+  </div>
+
+  <script>
+    const RESORTS = [
+      { id: "belleayre", name: "Belleayre Mountain", town: "Highmount, N.Y.", region: "Catskills", elev: 3429, lat: 42.1387, lon: -74.5048, url: "https://www.belleayre.com" },
+      { id: "bristol", name: "Bristol Mountain", town: "Canandaigua, N.Y.", region: "Western NY", elev: 2200, lat: 42.7248, lon: -77.3653, url: "https://www.bristolmountain.com" },
+      { id: "buffalo-ski", name: "Buffalo Ski Center", town: "Colden, N.Y.", region: "Western NY", elev: 1580, lat: 42.6522, lon: -78.6542, url: "https://www.buffaloskicenter.com" },
+      { id: "catamount", name: "Catamount", town: "Hillsdale, N.Y.", region: "Catskills & Hudson", elev: 2000, lat: 42.1714, lon: -73.4756, url: "https://catamountski.com" },
+      { id: "dry-hill", name: "Dry Hill Ski Area", town: "Watertown, N.Y.", region: "Central NY & North Country", elev: 1050, lat: 43.9395, lon: -75.8939, url: "https://skidryhill.com" },
+      { id: "gore", name: "Gore Mountain", town: "North Creek, N.Y.", region: "Adirondacks", elev: 3600, lat: 43.6712, lon: -74.0068, url: "https://goremountain.com" },
+      { id: "greek-peak", name: "Greek Peak Resort", town: "Cortland, N.Y.", region: "Central NY & North Country", elev: 2100, lat: 42.5126, lon: -76.1438, url: "https://www.greekpeak.net" },
+      { id: "holiday-mtn", name: "Holiday Mountain", town: "Monticello, N.Y.", region: "Catskills & Hudson", elev: 1480, lat: 41.6137, lon: -74.6615, url: "https://holidaymtn.com" },
+      { id: "holiday-valley", name: "Holiday Valley Resort", town: "Ellicottville, N.Y.", region: "Western NY", elev: 2250, lat: 42.2564, lon: -78.6697, url: "https://www.holidayvalley.com" },
+      { id: "holimont", name: "HoliMont", town: "Ellicottville, N.Y.", region: "Western NY", elev: 2270, lat: 42.2647, lon: -78.6531, url: "https://holimont.com" },
+      { id: "hunter", name: "Hunter Mountain", town: "Hunter, N.Y.", region: "Catskills & Hudson", elev: 3200, lat: 42.2037, lon: -74.2254, url: "https://www.huntermtn.com" },
+      { id: "kissing-bridge", name: "Kissing Bridge", town: "Glenwood, N.Y.", region: "Western NY", elev: 1735, lat: 42.6339, lon: -78.6226, url: "https://www.kbski.com" },
+      { id: "labrador", name: "Labrador Mountain", town: "Truxton, N.Y.", region: "Central NY & North Country", elev: 1825, lat: 42.7851, lon: -76.0439, url: "https://www.labradormtn.com" },
+      { id: "mccauley", name: "McCauley Mountain", town: "Old Forge, N.Y.", region: "Adirondacks", elev: 2280, lat: 43.6995, lon: -74.9684, url: "https://www.mccauleyny.com" },
+      { id: "mount-peter", name: "Mount Peter", town: "Warwick, N.Y.", region: "Catskills & Hudson", elev: 1250, lat: 41.2279, lon: -74.3079, url: "https://mtpeter.com" },
+      { id: "mt-van-hoevenberg", name: "Mt. Van Hoevenberg", town: "Lake Placid, N.Y.", region: "Adirondacks", elev: 2295, lat: 44.2236, lon: -73.9221, url: "https://mtvanhoevenberg.com" },
+      { id: "oak-mtn", name: "Oak Mountain", town: "Speculator, N.Y.", region: "Adirondacks", elev: 2350, lat: 43.4792, lon: -74.3821, url: "https://oakmountainski.com" },
+      { id: "peekn-peak", name: "Peek’n Peak Resort", town: "Clymer, N.Y.", region: "Western NY", elev: 1820, lat: 42.0676, lon: -79.7362, url: "https://www.pknpk.com" },
+      { id: "plattekill", name: "Plattekill Mountain", town: "Roxbury, N.Y.", region: "Catskills & Hudson", elev: 3500, lat: 42.2681, lon: -74.5448, url: "https://plattekill.com" },
+      { id: "royal-mtn", name: "Royal Mountain", town: "Caroga Lake, N.Y.", region: "Adirondacks", elev: 1850, lat: 43.1642, lon: -74.5256, url: "https://www.royalmountain.com" },
+      { id: "snow-ridge", name: "Snow Ridge", town: "Turin, N.Y.", region: "Central NY & North Country", elev: 2150, lat: 43.6217, lon: -75.3987, url: "https://www.snowridge.com" },
+      { id: "song-mtn", name: "Song Mountain", town: "Tully, N.Y.", region: "Central NY & North Country", elev: 1940, lat: 42.8384, lon: -76.1351, url: "https://www.songmtn.com" },
+      { id: "thunder-ridge", name: "Thunder Ridge", town: "Patterson, N.Y.", region: "Catskills & Hudson", elev: 1420, lat: 41.4812, lon: -73.5759, url: "https://thunderridgeski.com" },
+      { id: "titus", name: "Titus Mountain", town: "Malone, N.Y.", region: "Adirondacks", elev: 2025, lat: 44.7565, lon: -74.2673, url: "https://www.titusmountain.com" },
+      { id: "whiteface", name: "Whiteface Mountain", town: "Wilmington, N.Y.", region: "Adirondacks", elev: 4867, lat: 44.3659, lon: -73.9026, url: "https://whiteface.com" },
+      { id: "windham", name: "Windham Mountain Club", town: "Windham, N.Y.", region: "Catskills & Hudson", elev: 3100, lat: 42.2973, lon: -74.2548, url: "https://www.windhammountainclub.com" },
+      { id: "woods-valley", name: "Woods Valley", town: "Westernville, N.Y.", region: "Central NY & North Country", elev: 1480, lat: 43.3145, lon: -75.3826, url: "https://www.woodsvalleyski.com" }
+    ];
+
+    const REGIONS = [
+      "All New York Resorts",
+      "Western NY",
+      "Central NY & North Country",
+      "Adirondacks",
+      "Catskills & Hudson"
+    ];
+
+    const HIGHRES_MODELS = [
+      { key: "hrrr", label: "HRRR", endpoint: "https://api.open-meteo.com/v1/gfs", modelParam: "hrrr_conus" },
+      { key: "rgem", label: "RGEM", endpoint: "https://api.open-meteo.com/v1/gem", modelParam: "gem_regional" }
+    ];
+
+    const GLOBAL_MODELS = [
+      { key: "gfs", label: "GFS", endpoint: "https://api.open-meteo.com/v1/gfs", modelParam: "gfs_global" },
+      { key: "ecmwf", label: "ECMWF IFS", endpoint: "https://api.open-meteo.com/v1/ecmwf", modelParam: "ecmwf_ifs025" },
+      { key: "cmc", label: "CMC (GDPS)", endpoint: "https://api.open-meteo.com/v1/gem", modelParam: "gem_global" }
+    ];
+
+    const state = {
+      region: "All New York Resorts",
+      resortId: RESORTS[0].id,
+      liveJson: null,
+      slrByResort: {},
+      modelCache: {},
+      snowEnabled: true
+    };
+
+    let highResChart = null;
+    let globalChart = null;
+    let windChart = null;
+
+    function getFilteredResorts() {
+      if (state.region === "All New York Resorts") return RESORTS;
+      return RESORTS.filter(r => r.region === state.region);
+    }
+
+    function getCurrentResort() {
+      return RESORTS.find(r => r.id === state.resortId) || RESORTS[0];
+    }
+
+    function renderRegionTabs() {
+      const wrap = document.getElementById("region-tabs");
+      wrap.innerHTML = "";
+      REGIONS.forEach(reg => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = reg;
+        btn.className = state.region === reg ? "active" : "";
+        btn.onclick = () => {
+          state.region = reg;
+          const list = getFilteredResorts();
+          if (!list.some(r => r.id === state.resortId)) {
+            state.resortId = list[0].id;
+          }
+          renderRegionTabs();
+          renderResortTabs();
+          selectResort(state.resortId);
+        };
+        wrap.appendChild(btn);
+      });
+    }
+
+    function renderResortTabs() {
+      const wrap = document.getElementById("resort-tabs");
+      wrap.innerHTML = "";
+      getFilteredResorts().forEach(r => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `resort-tab ${r.id === state.resortId ? "active" : ""}`;
+        btn.innerHTML = `<span>${r.name}</span><span class="elev-pill">${r.elev.toLocaleString()} ft</span>`;
+        btn.onclick = () => selectResort(r.id);
+        wrap.appendChild(btn);
+      });
+    }
+
+    async function loadLiveJsonIfPresent() {
+      try {
+        const res = await fetch("./data/resorts_live.json", { cache: "no-store" });
+        if (!res.ok) throw new Error("Not found");
+        state.liveJson = await res.json();
+        document.getElementById("diag-live-json").textContent = "resorts_live.json: Connected";
+      } catch {
+        state.liveJson = null;
+        document.getElementById("diag-live-json").textContent = "resorts_live.json: Not yet published (using live APIs)";
+      }
+    }
+
+    function renderResortHeaderAndOps(resort) {
+      document.getElementById("resort-title").textContent = resort.name;
+      document.getElementById("resort-location").textContent = `${resort.town} · Summit ${resort.elev.toLocaleString()} ft`;
+      document.getElementById("slr-resort-label").textContent = resort.name;
+      document.getElementById("slr-input").value = state.slrByResort[resort.id] ?? 10;
+
+      const liveEntry = state.liveJson && state.liveJson.resorts ? state.liveJson.resorts[resort.id] : null;
+      if (liveEntry && liveEntry.base_depth_in != null) {
+        document.getElementById("op-base").textContent = `${liveEntry.base_depth_in}"`;
+        document.getElementById("op-base-note").textContent = liveEntry.surface || "Scraped report";
+      } else {
+        document.getElementById("op-base").textContent = "—";
+        document.getElementById("op-base-note").textContent = "No 2026–27 report yet";
+      }
+
+      if (liveEntry && liveEntry.seasonal_snow_in != null) {
+        document.getElementById("op-season").textContent = `${liveEntry.seasonal_snow_in}"`;
+      } else {
+        document.getElementById("op-season").textContent = "—";
+      }
+      document.getElementById("op-ops-note").textContent =
+        liveEntry && liveEntry.terrain_status ? liveEntry.terrain_status : "Terrain/Lifts: No report yet";
+
+      const linksEl = document.getElementById("resort-links");
+      linksEl.innerHTML = `
+        <a href="${resort.url}" target="_blank" rel="noopener noreferrer">Official Resort Site ↗</a>
+        <a href="https://iskiny.com/mountains/snow-reports/" target="_blank" rel="noopener noreferrer">SKI NY Snow Reports ↗</a>
+        <a href="https://iskiny.com/webcams/" target="_blank" rel="noopener noreferrer">SKI NY Webcams ↗</a>
+        <a href="https://www.wpc.ncep.noaa.gov/Prob_Precip/" target="_blank" rel="noopener noreferrer">NWS / WPC Snow Probs ↗</a>
+      `;
+    }
+
+    async function loadNwsForecastAndAlerts(resort) {
+      const headers = { "User-Agent": "(AfterHoursWX, afterhourswx@example.com)", "Accept": "application/geo+json" };
+      const alertsEl = document.getElementById("alerts-box");
+      const periodsEl = document.getElementById("nws-periods");
+
+      try {
+        const alertRes = await fetch(`https://api.weather.gov/alerts/active?point=${resort.lat},${resort.lon}`, { headers });
+        const alertData = await alertRes.json();
+        const feats = alertData.features || [];
+        if (feats.length) {
+          alertsEl.className = "alert-banner";
+          alertsEl.innerHTML = feats.map(f =>
+            `<strong>${f.properties.event || "NWS Alert"}:</strong> ${f.properties.headline || ""}`
+          ).join("<br>");
+        } else {
+          alertsEl.className = "alert-banner none";
+          alertsEl.textContent = `No active NWS Watches, Warnings, or Advisories for ${resort.name}.`;
+        }
+      } catch {
+        alertsEl.className = "alert-banner none";
+        alertsEl.textContent = "NWS alert check unavailable right now.";
+      }
+
+      try {
+        const ptRes = await fetch(`https://api.weather.gov/points/${resort.lat.toFixed(4)},${resort.lon.toFixed(4)}`, { headers });
+        const ptData = await ptRes.json();
+        const { gridId, gridX, gridY, forecastHourly } = ptData.properties;
+        document.getElementById("nws-grid-info").textContent = `NWS ${gridId} (${gridX},${gridY})`;
+
+        const fcRes = await fetch(`https://api.weather.gov/gridpoints/${gridId}/${gridX},${gridY}/forecast`, { headers });
+        const fcData = await fcRes.json();
+        const periods = (fcData.properties.periods || []).slice(0, 6);
+
+        if (periods.length) {
+          const p0 = periods[0];
+          document.getElementById("cur-temp").textContent = `${p0.temperature}°${p0.temperatureUnit}`;
+          document.getElementById("cur-wind").textContent = `Wind: ${p0.windSpeed} ${p0.windDirection || ""}`;
+        }
+
+        periodsEl.innerHTML = periods.map(p => `
+          <div class="period-box">
+            <strong>${p.name}</strong>
+            <div style="margin:4px 0;color:var(--accent);font-weight:600;">${p.temperature}°${p.temperatureUnit} · ${p.windSpeed}</div>
+            <div style="color:var(--muted);">${p.shortForecast}</div>
+          </div>
+        `).join("");
+
+        if (forecastHourly) {
+          const hRes = await fetch(forecastHourly, { headers });
+          const hData = await hRes.json();
+          const hPeriods = hData.properties.periods || [];
+          const sumRainSnowHint = (hrs) => {
+            const matches = hPeriods.slice(0, hrs).filter(hp => /snow/i.test(hp.shortForecast || ""));
+            return matches.length ? `${matches.length}h snow mention` : `0.0" (dry/mild)`;
+          };
+          document.getElementById("snow-6-12").textContent = `${sumRainSnowHint(6).split(" ")[0]} / ${sumRainSnowHint(12).split(" ")[0]}`;
+          document.getElementById("snow-24-48").textContent = `24h–48h via WPC`;
+        }
+      } catch {
+        periodsEl.textContent = "Unable to load NWS 72-hour spot forecast.";
+      }
+
+      const liveEntry = state.liveJson && state.liveJson.resorts ? state.liveJson.resorts[resort.id] : null;
+      const nwsRange = liveEntry && liveEntry.nws_snow_range ? liveEntry.nws_snow_range : null;
+      document.getElementById("snow-low").textContent = nwsRange?.low != null ? `${nwsRange.low}"` : '0.0"';
+      document.getElementById("snow-exp").textContent = nwsRange?.expected != null ? `${nwsRange.expected}"` : '0.0"';
+      document.getElementById("snow-high").textContent = nwsRange?.high != null ? `${nwsRange.high}"` : '0.0"';
+    }
+
+    async function fetchSingleModel(resort, spec) {
+      const cacheKey = `${resort.id}:${spec.key}`;
+      if (state.modelCache[cacheKey]) return state.modelCache[cacheKey];
+
+      const url = `${spec.endpoint}?latitude=${resort.lat}&longitude=${resort.lon}` +
+        `&models=${encodeURIComponent(spec.modelParam)}` +
+        `&hourly=snowfall,precipitation,wind_speed_10m,wind_gusts_10m` +
+        `&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=America%2FNew_York`;
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const h = json.hourly || {};
+        const snowfallCm = h.snowfall || [];
+        const precipIn = h.precipitation || [];
+        const windMph = h.wind_speed_10m || [];
+        const gustMph = h.wind_gusts_10m || [];
+
+        const result = {
+          key: spec.key,
+          label: spec.label,
+          snowfallCm,
+          precipIn,
+          windMph,
+          gustMph,
+          ok: true
+        };
+        state.modelCache[cacheKey] = result;
+        return result;
+      } catch {
+        const fallback = {
+          key: spec.key,
+          label: spec.label,
+          snowfallCm: [],
+          precipIn: [],
+          windMph: [],
+          gustMph: [],
+          ok: false
+        };
+        state.modelCache[cacheKey] = fallback;
+        return fallback;
+      }
+    }
+
+    function sliceByWindow(arr, winVal) {
+      if (!Array.isArray(arr) || !arr.length) return [];
+      if (winVal === "full") return arr;
+      return arr.slice(0, Number(winVal));
+    }
+
+    function computeModelSnowInches(modelData, winVal, mode, customSlr) {
+      const snowSlice = sliceByWindow(modelData.snowfallCm, winVal);
+      const precipSlice = sliceByWindow(modelData.precipIn, winVal);
+
+      const qpfSum = precipSlice.reduce((acc, v) => acc + (typeof v === "number" && !Number.isNaN(v) ? v : 0), 0);
+      const rawSnowInSum = snowSlice.reduce((acc, cm) => {
+        if (typeof cm !== "number" || Number.isNaN(cm)) return acc;
+        // Open-Meteo snowfall is in cm; 1 inch = 2.54 cm
+        return acc + (cm / 2.54);
+      }, 0);
+
+      if (mode === "qpf") {
+        return {
+          totalIn: Number((qpfSum * customSlr).toFixed(1)),
+          qpfIn: Number(qpfSum.toFixed(2))
+        };
+      }
+
+      // 10:1 baseline plus custom SLR adjustment above 10:1
+      const slrMultiplier = customSlr / 10;
+      return {
+        totalIn: Number((rawSnowInSum * slrMultiplier).toFixed(1)),
+        qpfIn: Number(qpfSum.toFixed(2))
+      };
+    }
+
+    function computeModelWindSummary(modelData, winVal, resortId) {
+      const winds = sliceByWindow(modelData.windMph, winVal).filter(v => typeof v === "number" && !Number.isNaN(v));
+      let gusts = sliceByWindow(modelData.gustMph, winVal).filter(v => typeof v === "number" && !Number.isNaN(v));
+
+      let gustSource = "raw";
+      const liveEntry = state.liveJson && state.liveJson.resorts ? state.liveJson.resorts[resortId] : null;
+      const liveGusts = liveEntry?.models?.[modelData.key]?.gusts_mph;
+      if (!gusts.length && Array.isArray(liveGusts) && liveGusts.length) {
+        gusts = sliceByWindow(liveGusts, winVal).filter(v => typeof v === "number" && !Number.isNaN(v));
+        gustSource = "raw";
+      }
+
+      const maxSustained = winds.length ? Number(Math.max(...winds).toFixed(1)) : 0;
+      let peakGust = 0;
+
+      if (gusts.length) {
+        peakGust = Number(Math.max(...gusts).toFixed(1));
+      } else if (maxSustained > 0) {
+        // Explicit fallback estimate when a model omits raw 10m gusts
+        peakGust = Number((maxSustained * 1.35).toFixed(1));
+        gustSource = "fallback";
+      } else {
+        gustSource = "missing";
+      }
+
+      return {
+        label: modelData.label,
+        maxSustained,
+        peakGust,
+        gustSource
+      };
+    }
+
+    function upsertBarChart(existingChart, canvasId, labels, datasets, yTitle) {
+      const ctx = document.getElementById(canvasId).getContext("2d");
+      if (existingChart) existingChart.destroy();
+      return new Chart(ctx, {
+        type: "bar",
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: "#cbd5e1", boxWidth: 12 } }
+          },
+          scales: {
+            x: { ticks: { color: "#cbd5e1" }, grid: { color: "rgba(148,163,184,0.1)" } },
+            y: {
+              beginAtZero: true,
+              title: { display: true, text: yTitle, color: "#94a3b8" },
+              ticks: { color: "#cbd5e1" },
+              grid: { color: "rgba(148,163,184,0.12)" }
+            }
+          }
+        }
+      });
+    }
+
+    async function updateModelCharts() {
+      const resort = getCurrentResort();
+      const winVal = document.getElementById("snow-window-select").value;
+      const mode = document.getElementById("slr-mode-select").value;
+      const customSlr = Math.max(3, Math.min(40, Number(document.getElementById("slr-input").value) || 10));
+      state.slrByResort[resort.id] = customSlr;
+
+      const hrResults = await Promise.all(HIGHRES_MODELS.map(m => fetchSingleModel(resort, m)));
+      const glResults = await Promise.all(GLOBAL_MODELS.map(m => fetchSingleModel(resort, m)));
+
+      const hrComputed = hrResults.map(r => ({ ...r, ...computeModelSnowInches(r, winVal, mode, customSlr) }));
+      const glComputed = glResults.map(r => ({ ...r, ...computeModelSnowInches(r, winVal, mode, customSlr) }));
+
+      const sampleQpf = hrComputed[0]?.qpfIn ?? glComputed[0]?.qpfIn ?? 0;
+      document.getElementById("qpf-readout").textContent = `Sample Liquid QPF: ${sampleQpf.toFixed(2)}" · SLR ${customSlr}:1`;
+
+      highResChart = upsertBarChart(
+        highResChart,
+        "highres-snow-chart",
+        hrComputed.map(d => d.label),
+        [{
+          label: mode === "qpf" ? `Snow from QPF (${customSlr}:1) [in]` : `Snow (${customSlr}:1 scaled) [in]`,
+          data: hrComputed.map(d => d.totalIn),
+          backgroundColor: "rgba(56, 189, 248, 0.75)",
+          borderColor: "#38bdf8",
+          borderWidth: 1
+        }],
+        "Snowfall (inches)"
+      );
+
+      globalChart = upsertBarChart(
+        globalChart,
+        "global-snow-chart",
+        glComputed.map(d => d.label),
+        [{
+          label: mode === "qpf" ? `Snow from QPF (${customSlr}:1) [in]` : `Snow (${customSlr}:1 scaled) [in]`,
+          data: glComputed.map(d => d.totalIn),
+          backgroundColor: "rgba(129, 140, 248, 0.75)",
+          borderColor: "#818cf8",
+          borderWidth: 1
+        }],
+        "Snowfall (inches)"
+      );
+
+      const allModels = [...hrResults, ...glResults];
+      const windSummaries = allModels.map(m => computeModelWindSummary(m, winVal, resort.id));
+
+      windChart = upsertBarChart(
+        windChart,
+        "wind-chart",
+        windSummaries.map(w => w.label),
+        [
+          {
+            label: "Max Sustained Wind (10 m, mph)",
+            data: windSummaries.map(w => w.maxSustained),
+            backgroundColor: "rgba(56, 189, 248, 0.72)",
+            borderColor: "#38bdf8",
+            borderWidth: 1
+          },
+          {
+            label: "Peak Wind Gust (10 m, mph)",
+            data: windSummaries.map(w => w.peakGust),
+            backgroundColor: "rgba(251, 191, 36, 0.75)",
+            borderColor: "#fbbf24",
+            borderWidth: 1
+          }
+        ],
+        "Wind Speed (mph)"
+      );
+
+      const topGustObj = windSummaries.reduce((best, cur) => (cur.peakGust > best.peakGust ? cur : best), { peakGust: 0, label: "—" });
+      const topSustainedObj = windSummaries.reduce((best, cur) => (cur.maxSustained > best.maxSustained ? cur : best), { maxSustained: 0, label: "—" });
+
+      document.getElementById("wind-peak-gust").textContent = `${topGustObj.peakGust} mph`;
+      document.getElementById("wind-peak-model").textContent = `Highest gust: ${topGustObj.label} · Max sustained: ${topSustainedObj.maxSustained} mph`;
+
+      const impactStatusEl = document.getElementById("wind-impact-status");
+      const impactDetailEl = document.getElementById("wind-impact-detail");
+      if (topGustObj.peakGust >= 35 || topSustainedObj.maxSustained >= 25) {
+        impactStatusEl.textContent = "High Wind Hold / Drift Risk";
+        impactStatusEl.style.color = "var(--bad)";
+        impactDetailEl.textContent = "Strong 10 m gusts/winds can force lift wind holds and blow snowmaking plumes off target.";
+      } else if (topGustObj.peakGust >= 22 || topSustainedObj.maxSustained >= 15) {
+        impactStatusEl.textContent = "Moderate Crosswind / Snowmaking Drift";
+        impactStatusEl.style.color = "var(--warn)";
+        impactDetailEl.textContent = "Gusts can slow exposed chairs and increase snowmaking plume drift.";
+      } else {
+        impactStatusEl.textContent = "Favorable Wind Conditions";
+        impactStatusEl.style.color = "var(--good)";
+        impactDetailEl.textContent = "Light-to-moderate 10 m winds favor lift operation and snowmaking placement.";
+      }
+
+      document.getElementById("gust-status-badges").innerHTML = windSummaries.map(w => {
+        const cls = w.gustSource === "raw" ? "raw" : w.gustSource === "fallback" ? "fallback" : "missing";
+        const tag = w.gustSource === "raw" ? "10m Gusts: Raw" : w.gustSource === "fallback" ? "10m Gusts: Est. (1.35×)" : "10m Gusts: N/A";
+        return `<span class="gust-pill ${cls}"><strong>${w.label}:</strong> ${tag}</span>`;
+      }).join("");
+    }
+
+    async function selectResort(resortId) {
+      state.resortId = resortId;
+      renderResortTabs();
+      const resort = getCurrentResort();
+      renderResortHeaderAndOps(resort);
+      document.getElementById("diag-status").textContent = `Loading live data for ${resort.name}...`;
+      await loadNwsForecastAndAlerts(resort);
+      await updateModelCharts();
+      document.getElementById("diag-status").textContent = `Updated ${new Date().toLocaleTimeString()} · ${resort.name}`;
+    }
+
+    // Light falling snow canvas
+    (function initSnow() {
+      const canvas = document.getElementById("snow-canvas");
+      const ctx = canvas.getContext("2d");
+      let width = (canvas.width = window.innerWidth);
+      let height = (canvas.height = window.innerHeight);
+
+      window.addEventListener("resize", () => {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+      });
+
+      const flakes = Array.from({ length: 65 }, () => ({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        r: Math.random() * 2.2 + 0.8,
+        vy: Math.random() * 0.9 + 0.4,
+        vx: (Math.random() - 0.5) * 0.45,
+        alpha: Math.random() * 0.55 + 0.2
+      }));
+
+      function tick() {
+        ctx.clearRect(0, 0, width, height);
+        if (state.snowEnabled) {
+          for (const f of flakes) {
+            f.y += f.vy;
+            f.x += f.vx;
+            if (f.y > height) { f.y = -6; f.x = Math.random() * width; }
+            if (f.x > width) f.x = 0;
+            if (f.x < 0) f.x = width;
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(226, 232, 240, ${f.alpha})`;
+            ctx.fill();
+          }
+        }
+        requestAnimationFrame(tick);
+      }
+      tick();
+    })();
+
+    document.getElementById("snow-toggle-btn").onclick = (e) => {
+      state.snowEnabled = !state.snowEnabled;
+      e.target.textContent = `Snowfall BG: ${state.snowEnabled ? "On" : "Off"}`;
+      e.target.classList.toggle("active", state.snowEnabled);
+    };
+
+    document.getElementById("refresh-btn").onclick = () => {
+      state.modelCache = {};
+      selectResort(state.resortId);
+    };
+
+    document.getElementById("snow-window-select").onchange = updateModelCharts;
+    document.getElementById("slr-mode-select").onchange = updateModelCharts;
+    document.getElementById("slr-input").onchange = updateModelCharts;
+
+    (async function boot() {
+      renderRegionTabs();
+      renderResortTabs();
+      await loadLiveJsonIfPresent();
+      await selectResort(state.resortId);
+    })();
+  </script>
+</body>
+</html>
