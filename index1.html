@@ -1,0 +1,1594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>***EXPERIMENTAL WEATHER PRODUCT - UNDERGOING REVIEW****</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #070d18;
+      --panel: rgba(13, 23, 41, 0.9);
+      --panel-2: rgba(19, 34, 60, 0.94);
+      --border: rgba(148, 163, 184, 0.18);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --good: #34d399;
+      --warn: #fbbf24;
+      --bad: #f87171;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top, #10203c 0%, var(--bg) 62%);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    #snow-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app-wrap {
+      position: relative;
+      z-index: 1;
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 18px 16px 52px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--panel);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      border-radius: 14px;
+      padding: 16px 20px;
+      backdrop-filter: blur(10px);
+      margin-bottom: 12px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      letter-spacing: 0.01em;
+      color: #fef08a;
+    }
+
+    .brand .sub {
+      color: var(--muted);
+      font-size: 0.86rem;
+      margin-top: 4px;
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button, select {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    button:hover { border-color: var(--accent); }
+    button.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--accent);
+      color: #e0f2fe;
+      font-weight: 600;
+    }
+
+    .diag-bar {
+      font-size: 0.8rem;
+      color: var(--muted);
+      background: rgba(9, 16, 30, 0.82);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 14px;
+      margin-bottom: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .region-nav-wrap {
+      position: relative;
+      margin-bottom: 14px;
+    }
+
+    .region-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .resort-dropdown {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      z-index: 30;
+      width: min(440px, 100%);
+      max-height: 320px;
+      overflow-y: auto;
+      background: #0b162a;
+      border: 2px solid var(--accent);
+      border-radius: 12px;
+      padding: 8px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.65);
+    }
+
+    .resort-dropdown.open { display: block; }
+
+    .dropdown-item {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      text-align: left;
+      padding: 8px 10px;
+      margin-bottom: 4px;
+      border-radius: 8px;
+      background: rgba(19, 34, 60, 0.75);
+      border: 1px solid transparent;
+    }
+
+    .dropdown-item:last-child { margin-bottom: 0; }
+    .dropdown-item:hover, .dropdown-item.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.18);
+    }
+
+    .elev-pill {
+      font-size: 0.72rem;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .page-tabs {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .page-tab-btn {
+      font-size: 1.02rem;
+      font-weight: 700;
+      padding: 13px 16px;
+      border: 2.5px solid rgba(148, 163, 184, 0.35);
+      border-radius: 12px;
+      background: rgba(15, 28, 50, 0.92);
+      text-align: center;
+      line-height: 1.25;
+    }
+
+    .page-tab-btn:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    .page-tab-btn.active {
+      border: 3px solid var(--accent);
+      background: rgba(56, 189, 248, 0.2);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22);
+      color: #ffffff;
+    }
+
+    .creator-note-box {
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 12px;
+      border: 1px solid rgba(129, 140, 248, 0.35);
+      background: rgba(19, 34, 60, 0.72);
+    }
+
+    .creator-note-box.active-event {
+      border-color: rgba(56, 189, 248, 0.65);
+      background: rgba(30, 58, 138, 0.28);
+    }
+
+    .creator-note-title {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #a5b4fc;
+      margin-bottom: 4px;
+      font-weight: 700;
+    }
+
+    .creator-note-body {
+      font-size: 0.92rem;
+      line-height: 1.4;
+    }
+
+    .creator-note-link {
+      display: inline-block;
+      margin-top: 6px;
+      color: var(--accent);
+      font-size: 0.84rem;
+      text-decoration: none;
+    }
+
+    .creator-note-link:hover { text-decoration: underline; }
+
+    .headline-box {
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      background: rgba(16, 185, 129, 0.1);
+    }
+
+    .headline-box.hazard {
+      border-color: rgba(251, 191, 36, 0.6);
+      background: rgba(251, 191, 36, 0.14);
+    }
+
+    .headline-title {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 700;
+    }
+
+    .headline-text {
+      font-size: 0.95rem;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .alert-link {
+      color: #fef08a;
+      text-decoration: underline;
+      width: fit-content;
+    }
+
+    .alert-link:hover { color: #ffffff; }
+
+    .clear-wfo-link {
+      color: #a7f3d0;
+      text-decoration: underline;
+      width: fit-content;
+    }
+
+    .clear-wfo-link:hover { color: #ffffff; }
+
+    .page-panel { display: none; }
+    .page-panel.active { display: block; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      backdrop-filter: blur(8px);
+      margin-bottom: 16px;
+    }
+
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 1.06rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .kpi {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .kpi .label { font-size: 0.76rem; color: var(--muted); }
+    .kpi .val { font-size: 1.14rem; font-weight: 700; margin-top: 3px; }
+    .kpi .sub-note { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+
+    .links-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .links-row a {
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.84rem;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      padding: 5px 10px;
+      border-radius: 8px;
+    }
+
+    .links-row a:hover { background: rgba(56, 189, 248, 0.2); }
+
+    .periods-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+      gap: 10px;
+      max-height: 320px;
+      overflow-y: auto;
+    }
+
+    .period-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.82rem;
+    }
+
+    .period-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .period-line {
+      margin: 3px 0;
+      line-height: 1.35;
+      color: var(--text);
+    }
+
+    .period-line span.k {
+      color: var(--muted);
+    }
+
+    .wx-icon {
+      font-size: 1.15rem;
+      line-height: 1;
+    }
+
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      font-size: 0.85rem;
+    }
+
+    .chart-box {
+      position: relative;
+      height: 260px;
+      width: 100%;
+    }
+
+    .gust-scale-wrap {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .gust-scale-bar {
+      height: 11px;
+      width: 100%;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: linear-gradient(
+        90deg,
+        #38bdf8 0%,
+        #34d399 25%,
+        #fbbf24 50%,
+        #fb923c 75%,
+        #ef4444 100%
+      );
+    }
+
+    .gust-scale-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .model-notes {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="snow-canvas"></canvas>
+
+  <div class="app-wrap">
+    <header>
+      <div class="brand">
+        <h1>***EXPERIMENTAL WEATHER PRODUCT - UNDERGOING REVIEW****</h1>
+        <div class="sub">After Hours WX · Weather Forecasts for the 716 (@afterhourswx_) · New York Ski Resort Guidance</div>
+      </div>
+      <div class="header-actions">
+        <button id="snow-toggle-btn" class="active" type="button">Snowfall BG: On</button>
+        <button id="refresh-btn" type="button">Refresh Live Data</button>
+      </div>
+    </header>
+
+    <div class="diag-bar">
+      <span id="diag-status">Initializing...</span>
+      <span id="diag-live-json">Checking ./data/resorts_live.json...</span>
+    </div>
+
+    <div class="region-nav-wrap" id="region-nav-wrap">
+      <div class="region-tabs" id="region-tabs"></div>
+      <div class="resort-dropdown" id="resort-dropdown"></div>
+    </div>
+
+    <div class="page-tabs" id="page-tabs">
+      <button type="button" class="page-tab-btn active" data-page="overview">Resort &amp; 72h Spot NWS Forecast</button>
+      <button type="button" class="page-tab-btn" data-page="nws-products">NWS Spot Products &amp; Wet-Bulb</button>
+      <button type="button" class="page-tab-btn" data-page="models">Model Guidance (24–72h Snow / 48h Gusts)</button>
+    </div>
+
+    <!-- CREATOR-CONTROLLED CONTEXT SPOT (MAJOR STORMS / LAKE EFFECT ONLY) -->
+    <div class="creator-note-box" id="creator-note-box">
+      <div class="creator-note-title">Storm Context</div>
+      <div class="creator-note-body" id="creator-note-body">Quiet pattern — reserved for major winter storms and high-impact lake-effect events.</div>
+      <a class="creator-note-link" id="creator-note-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none;"></a>
+    </div>
+
+    <!-- NWS WATCHES, WARNINGS AND ADVISORIES -->
+    <div class="headline-box" id="headline-box">
+      <div class="headline-title">NWS Watches, Warnings and Advisories</div>
+      <div class="headline-text" id="headline-text">No hazardous weather at this time</div>
+    </div>
+
+    <!-- PAGE 1: OVERVIEW -->
+    <section class="page-panel active" id="page-overview">
+      <div class="grid-2">
+        <div class="card">
+          <h2>
+            <span id="p1-resort-name">RESORT NAME</span>
+            <span id="p1-resort-meta" style="font-size:0.84rem;color:var(--muted);font-weight:400;"></span>
+          </h2>
+          <div class="kpi-row">
+            <div class="kpi">
+              <div class="label">Current Summit Temp</div>
+              <div class="val" id="cur-temp">—</div>
+              <div class="sub-note" id="cur-wind">Wind: —</div>
+            </div>
+            <div class="kpi">
+              <div class="label">Base Depth</div>
+              <div class="val" id="op-base">—</div>
+              <div class="sub-note" id="op-base-note">No 2026–27 report yet</div>
+            </div>
+            <div class="kpi">
+              <div class="label">Seasonal Snow</div>
+              <div class="val" id="op-season">—</div>
+              <div class="sub-note" id="op-ops-note">Terrain/Lifts: No report yet</div>
+            </div>
+          </div>
+          <div class="links-row" id="resort-links"></div>
+        </div>
+
+        <div class="card">
+          <h2>
+            <span>NWS 72-hour Spot Forecast</span>
+            <span id="nws-grid-info" style="font-size:0.78rem;color:var(--muted);font-weight:400;"></span>
+          </h2>
+          <div class="periods-list" id="nws-periods">Loading NWS forecast...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 2: NWS SPOT PRODUCTS -->
+    <section class="page-panel" id="page-nws-products">
+      <div class="card">
+        <h2>
+          <span>NWS 72-Hour Event Snowfall Totals</span>
+          <a href="https://www.wpc.ncep.noaa.gov/Prob_Precip/" target="_blank" rel="noopener noreferrer" style="font-size:0.82rem;color:var(--accent);">
+            NOAA WPC Prob Precip ↗
+          </a>
+        </h2>
+        <div class="kpi-row">
+          <div class="kpi"><div class="label">Low-End (10th)</div><div class="val" id="snow-low">0.0"</div><div class="sub-note">72h event low</div></div>
+          <div class="kpi"><div class="label">Expected NWS</div><div class="val" id="snow-exp">0.0"</div><div class="sub-note">72h event expected</div></div>
+          <div class="kpi"><div class="label">High-End (90th)</div><div class="val" id="snow-high">0.0"</div><div class="sub-note">72h event high</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>NWS Grid Expected Snowfall (6h / 12h / 24h)</h2>
+        <div class="kpi-row">
+          <div class="kpi"><div class="label">6 Hour Total</div><div class="val" id="snow-6h">0.0"</div></div>
+          <div class="kpi"><div class="label">12 Hour Total</div><div class="val" id="snow-12h">0.0"</div></div>
+          <div class="kpi"><div class="label">24 Hour Total</div><div class="val" id="snow-24h">0.0"</div></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>NWS Grid Winds &amp; Wind Gusts (6 Periods)</h2>
+          <div class="chart-box"><canvas id="nws-wind-chart"></canvas></div>
+          <div class="model-notes">Displays NWS period wind speeds alongside explicit NWS wind gusts when forecast (0 mph when NWS lists no gusts).</div>
+        </div>
+
+        <div class="card">
+          <h2>NWS Grid — Next 12 Hours Wet-Bulb Temp (°F)</h2>
+          <div class="chart-box"><canvas id="nws-wetbulb-chart"></canvas></div>
+          <div class="model-notes">NWS grid-point 12-hour wet-bulb profile (°F) starting from current local hour.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 3: MODELED GUIDANCE -->
+    <section class="page-panel" id="page-models">
+      <div class="card">
+        <h2>Modeled Snowfall Totals (10:1 Fixed Ratio)</h2>
+        <div class="controls-bar">
+          <label>
+            Snowfall Window:
+            <select id="model-snow-window">
+              <option value="24">Next 24 Hours</option>
+              <option value="48">Next 48 Hours</option>
+              <option value="72" selected>Next 72 Hours</option>
+            </select>
+          </label>
+          <span style="color:var(--muted);">Ratio: <strong>10:1</strong> · HRRR uses 00/06/12/18z 48h runs; RRFS maxes at 84h</span>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:0;">
+          <div>
+            <div style="font-size:0.88rem;font-weight:600;margin-bottom:6px;">High-Resolution Models (RRFS, HRRR [48h max], RGEM)</div>
+            <div class="chart-box"><canvas id="model-highres-snow-chart"></canvas></div>
+          </div>
+          <div>
+            <div style="font-size:0.88rem;font-weight:600;margin-bottom:6px;">Global &amp; Blend Models (NBM, GFS, ECMWF IFS, CMC)</div>
+            <div class="chart-box"><canvas id="model-global-snow-chart"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Modeled Max Wind Gusts (0–80 mph Scale, Up to 48h)</h2>
+          <div class="controls-bar">
+            <label>
+              Gust Horizon:
+              <select id="model-gust-window">
+                <option value="24">Next 24 Hours</option>
+                <option value="48" selected>Next 48 Hours</option>
+              </select>
+            </label>
+            <span style="color:var(--muted);">Hover over a bar for Eastern Time of max gust</span>
+          </div>
+          <div class="chart-box"><canvas id="model-gust-chart"></canvas></div>
+          <div class="gust-scale-wrap">
+            <div class="gust-scale-bar"></div>
+            <div class="gust-scale-labels">
+              <span>0 mph</span>
+              <span>20 mph</span>
+              <span>40 mph</span>
+              <span>60 mph</span>
+              <span>80 mph</span>
+            </div>
+          </div>
+          <div class="model-notes" id="model-gust-notes"></div>
+        </div>
+
+        <div class="card">
+          <h2>All Models — Next 12 Hours Wet-Bulb Temp (°F)</h2>
+          <div class="chart-box"><canvas id="model-wetbulb-chart"></canvas></div>
+          <div class="model-notes">Individual model 12-hour wet-bulb temperature lines (°F) starting from current local hour.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const CREATOR_STORM_CONTEXT = {
+      globalNote: "",
+      linkText: "",
+      linkUrl: "",
+      byResort: {}
+    };
+
+    const RESORTS = [
+      { id: "belleayre", name: "Belleayre Mountain", town: "Highmount, N.Y.", region: "Catskills & Hudson", wfo: "ALY", elev: 3429, lat: 42.1387, lon: -74.5048, url: "https://www.belleayre.com" },
+      { id: "bristol", name: "Bristol Mountain", town: "Canandaigua, N.Y.", region: "Western NY", wfo: "BUF", elev: 2200, lat: 42.7248, lon: -77.3653, url: "https://www.bristolmountain.com" },
+      { id: "buffalo-ski", name: "Buffalo Ski Center", town: "Colden, N.Y.", region: "Western NY", wfo: "BUF", elev: 1580, lat: 42.6522, lon: -78.6542, url: "https://www.buffaloskicenter.com" },
+      { id: "catamount", name: "Catamount", town: "Hillsdale, N.Y.", region: "Catskills & Hudson", wfo: "ALY", elev: 2000, lat: 42.1714, lon: -73.4756, url: "https://catamountski.com" },
+      { id: "dry-hill", name: "Dry Hill Ski Area", town: "Watertown, N.Y.", region: "Central NY & North Country", wfo: "BTV", elev: 1050, lat: 43.9395, lon: -75.8939, url: "https://skidryhill.com" },
+      { id: "gore", name: "Gore Mountain", town: "North Creek, N.Y.", region: "Adirondacks", wfo: "ALY", elev: 3600, lat: 43.6712, lon: -74.0068, url: "https://goremountain.com" },
+      { id: "greek-peak", name: "Greek Peak Resort", town: "Cortland, N.Y.", region: "Central NY & North Country", wfo: "BGM", elev: 2100, lat: 42.5126, lon: -76.1438, url: "https://www.greekpeak.net" },
+      { id: "holiday-mtn", name: "Holiday Mountain", town: "Monticello, N.Y.", region: "Catskills & Hudson", wfo: "BGM", elev: 1480, lat: 41.6137, lon: -74.6615, url: "https://holidaymtn.com" },
+      { id: "holiday-valley", name: "Holiday Valley Resort", town: "Ellicottville, N.Y.", region: "Western NY", wfo: "BUF", elev: 2250, lat: 42.2564, lon: -78.6697, url: "https://www.holidayvalley.com" },
+      { id: "holimont", name: "HoliMont", town: "Ellicottville, N.Y.", region: "Western NY", wfo: "BUF", elev: 2270, lat: 42.2647, lon: -78.6531, url: "https://holimont.com" },
+      { id: "hunter", name: "Hunter Mountain", town: "Hunter, N.Y.", region: "Catskills & Hudson", wfo: "ALY", elev: 3200, lat: 42.2037, lon: -74.2254, url: "https://www.huntermtn.com" },
+      { id: "kissing-bridge", name: "Kissing Bridge", town: "Glenwood, N.Y.", region: "Western NY", wfo: "BUF", elev: 1735, lat: 42.6339, lon: -78.6226, url: "https://www.kbski.com" },
+      { id: "labrador", name: "Labrador Mountain", town: "Truxton, N.Y.", region: "Central NY & North Country", wfo: "BGM", elev: 1825, lat: 42.7851, lon: -76.0439, url: "https://www.labradormtn.com" },
+      { id: "mccauley", name: "McCauley Mountain", town: "Old Forge, N.Y.", region: "Adirondacks", wfo: "ALY", elev: 2280, lat: 43.6995, lon: -74.9684, url: "https://www.mccauleyny.com" },
+      { id: "mount-peter", name: "Mount Peter", town: "Warwick, N.Y.", region: "Catskills & Hudson", wfo: "OKX", elev: 1250, lat: 41.2279, lon: -74.3079, url: "https://mtpeter.com" },
+      { id: "mt-van-hoevenberg", name: "Mt. Van Hoevenberg", town: "Lake Placid, N.Y.", region: "Adirondacks", wfo: "BTV", elev: 2295, lat: 44.2236, lon: -73.9221, url: "https://mtvanhoevenberg.com" },
+      { id: "oak-mtn", name: "Oak Mountain", town: "Speculator, N.Y.", region: "Adirondacks", wfo: "ALY", elev: 2350, lat: 43.4792, lon: -74.3821, url: "https://oakmountainski.com" },
+      { id: "peekn-peak", name: "Peek’n Peak Resort", town: "Clymer, N.Y.", region: "Western NY", wfo: "BUF", elev: 1820, lat: 42.0676, lon: -79.7362, url: "https://www.pknpk.com" },
+      { id: "plattekill", name: "Plattekill Mountain", town: "Roxbury, N.Y.", region: "Catskills & Hudson", wfo: "ALY", elev: 3500, lat: 42.2681, lon: -74.5448, url: "https://plattekill.com" },
+      { id: "royal-mtn", name: "Royal Mountain", town: "Caroga Lake, N.Y.", region: "Adirondacks", wfo: "ALY", elev: 1850, lat: 43.1642, lon: -74.5256, url: "https://www.royalmountain.com" },
+      { id: "snow-ridge", name: "Snow Ridge", town: "Turin, N.Y.", region: "Central NY & North Country", wfo: "BUF", elev: 2150, lat: 43.6217, lon: -75.3987, url: "https://www.snowridge.com" },
+      { id: "song-mtn", name: "Song Mountain", town: "Tully, N.Y.", region: "Central NY & North Country", wfo: "BGM", elev: 1940, lat: 42.8384, lon: -76.1351, url: "https://www.songmtn.com" },
+      { id: "thunder-ridge", name: "Thunder Ridge", town: "Patterson, N.Y.", region: "Catskills & Hudson", wfo: "ALY", elev: 1420, lat: 41.4812, lon: -73.5759, url: "https://thunderridgeski.com" },
+      { id: "titus", name: "Titus Mountain", town: "Malone, N.Y.", region: "Adirondacks", wfo: "BTV", elev: 2025, lat: 44.7565, lon: -74.2673, url: "https://www.titusmountain.com" },
+      { id: "whiteface", name: "Whiteface Mountain", town: "Wilmington, N.Y.", region: "Adirondacks", wfo: "BTV", elev: 4867, lat: 44.3659, lon: -73.9026, url: "https://whiteface.com" },
+      { id: "windham", name: "Windham Mountain Club", town: "Windham, N.Y.", region: "Catskills & Hudson", wfo: "ALY", elev: 3100, lat: 42.2973, lon: -74.2548, url: "https://www.windhammountainclub.com" },
+      { id: "woods-valley", name: "Woods Valley", town: "Westernville, N.Y.", region: "Central NY & North Country", wfo: "BGM", elev: 1480, lat: 43.3145, lon: -75.3826, url: "https://www.woodsvalleyski.com" }
+    ];
+
+    const REGIONS = [
+      "All New York Resorts",
+      "Western NY",
+      "Central NY & North Country",
+      "Adirondacks",
+      "Catskills & Hudson"
+    ];
+
+    const MODEL_SPECS = [
+      { key: "rrfs", label: "RRFS", group: "highres", color: "#34d399", endpoint: "https://api.open-meteo.com/v1/forecast", modelParam: "ncep_rrfs_conus", maxHours: 84 },
+      { key: "hrrr", label: "HRRR (48h max)", gustLabel: "HRRR", group: "highres", color: "#fbbf24", endpoint: "https://api.open-meteo.com/v1/forecast", modelParam: "ncep_hrrr_conus", maxHours: 48, synoptic48Only: true },
+      { key: "rgem", label: "RGEM", group: "highres", color: "#f472b6", endpoint: "https://api.open-meteo.com/v1/gem", modelParam: "gem_regional", maxHours: 84 },
+      { key: "nbm", label: "NBM", group: "global", color: "#38bdf8", endpoint: "https://api.open-meteo.com/v1/forecast", modelParam: "ncep_nbm_conus", maxHours: 72 },
+      { key: "gfs", label: "GFS", group: "global", color: "#818cf8", endpoint: "https://api.open-meteo.com/v1/forecast", modelParam: "gfs_global", maxHours: 72 },
+      { key: "ecmwf", label: "ECMWF IFS", group: "global", color: "#fb923c", endpoint: "https://api.open-meteo.com/v1/ecmwf", modelParam: "ecmwf_ifs025", maxHours: 72 },
+      { key: "cmc", label: "CMC", group: "global", color: "#a78bfa", endpoint: "https://api.open-meteo.com/v1/gem", modelParam: "gem_global", maxHours: 72 }
+    ];
+
+    const state = {
+      region: "All New York Resorts",
+      dropdownRegion: null,
+      resortId: RESORTS[0].id,
+      page: "overview",
+      liveJson: null,
+      modelCache: {},
+      nwsPeriods6: [],
+      nwsHourlyPeriods: [],
+      nwsWetBulb12h: [],
+      gustMetaList: [],
+      snowEnabled: true
+    };
+
+    const charts = {};
+
+    function countForRegion(reg) {
+      if (reg === "All New York Resorts") return RESORTS.length;
+      return RESORTS.filter(r => r.region === reg).length;
+    }
+
+    function getResortsForDropdown(reg) {
+      const list = reg === "All New York Resorts"
+        ? [...RESORTS]
+        : RESORTS.filter(r => r.region === reg);
+      return list.sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    function getCurrentResort() {
+      return RESORTS.find(r => r.id === state.resortId) || RESORTS[0];
+    }
+
+    function wfoHomeUrl(resort) {
+      const code = (resort?.wfo || "BUF").toLowerCase();
+      return `https://www.weather.gov/${code}/`;
+    }
+
+    function weatherIconForForecast(text) {
+      const s = String(text || "").toLowerCase();
+      if (s.includes("thunder") || s.includes("t-storm")) return "⛈️";
+      if (s.includes("snow") || s.includes("flurries") || s.includes("blizzard") || s.includes("sleet") || s.includes("wintry")) return "❄️";
+      if (s.includes("rain") || s.includes("shower") || s.includes("drizzle")) return "🌧️";
+      if (s.includes("fog") || s.includes("mist") || s.includes("haze")) return "🌫️";
+      if (s.includes("wind") || s.includes("breezy")) return "💨";
+      if (s.includes("partly") || s.includes("mostly sunny") || s.includes("mostly clear")) return "⛅";
+      if (s.includes("cloudy") || s.includes("overcast")) return "☁️";
+      if (s.includes("sunny") || s.includes("clear")) return "☀️";
+      return "🌡️";
+    }
+
+    function renderCreatorContext(resort, liveEntry) {
+      const box = document.getElementById("creator-note-box");
+      const body = document.getElementById("creator-note-body");
+      const link = document.getElementById("creator-note-link");
+
+      const perResort = CREATOR_STORM_CONTEXT.byResort?.[resort.id];
+      const liveNote = liveEntry?.storm_context;
+      const noteText =
+        (typeof liveNote === "string" ? liveNote : liveNote?.text) ||
+        (typeof perResort === "string" ? perResort : perResort?.text) ||
+        CREATOR_STORM_CONTEXT.globalNote ||
+        "";
+
+      const noteUrl =
+        (typeof liveNote === "object" ? liveNote?.url : "") ||
+        (typeof perResort === "object" ? perResort?.url : "") ||
+        CREATOR_STORM_CONTEXT.linkUrl ||
+        "";
+
+      const noteLabel =
+        (typeof liveNote === "object" ? liveNote?.linkText : "") ||
+        (typeof perResort === "object" ? perResort?.linkText : "") ||
+        CREATOR_STORM_CONTEXT.linkText ||
+        "More storm context ↗";
+
+      if (noteText.trim()) {
+        box.className = "creator-note-box active-event";
+        body.textContent = noteText.trim();
+        if (noteUrl.trim()) {
+          link.href = noteUrl.trim();
+          link.textContent = noteLabel;
+          link.style.display = "inline-block";
+        } else {
+          link.style.display = "none";
+        }
+      } else {
+        box.className = "creator-note-box";
+        body.textContent = "Quiet pattern — reserved for major winter storms and high-impact lake-effect events.";
+        link.style.display = "none";
+      }
+    }
+
+    function renderRegionTabsAndDropdown() {
+      const wrap = document.getElementById("region-tabs");
+      const dd = document.getElementById("resort-dropdown");
+      wrap.innerHTML = "";
+
+      REGIONS.forEach(reg => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const isOpen = state.dropdownRegion === reg;
+        btn.textContent = `${reg} (${countForRegion(reg)}) ${isOpen ? "▴" : "▾"}`;
+        btn.className = state.region === reg || isOpen ? "active" : "";
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          state.region = reg;
+          state.dropdownRegion = state.dropdownRegion === reg ? null : reg;
+          renderRegionTabsAndDropdown();
+        };
+        wrap.appendChild(btn);
+      });
+
+      if (!state.dropdownRegion) {
+        dd.classList.remove("open");
+        dd.innerHTML = "";
+        return;
+      }
+
+      const items = getResortsForDropdown(state.dropdownRegion);
+      dd.innerHTML = items.map(r => `
+        <button type="button" class="dropdown-item ${r.id === state.resortId ? "active" : ""}" data-resort-id="${r.id}">
+          <span>${r.name}</span>
+          <span class="elev-pill">${r.elev.toLocaleString()} ft</span>
+        </button>
+      `).join("");
+      dd.classList.add("open");
+
+      dd.querySelectorAll(".dropdown-item").forEach(itemBtn => {
+        itemBtn.onclick = (e) => {
+          e.stopPropagation();
+          const chosenId = itemBtn.dataset.resortId;
+          state.dropdownRegion = null;
+          renderRegionTabsAndDropdown();
+          selectResort(chosenId);
+        };
+      });
+    }
+
+    document.addEventListener("click", (e) => {
+      if (!document.getElementById("region-nav-wrap").contains(e.target) && state.dropdownRegion) {
+        state.dropdownRegion = null;
+        renderRegionTabsAndDropdown();
+      }
+    });
+
+    function getLatestSynopticRunIso() {
+      const now = new Date();
+      const cycleHours = [18, 12, 6, 0];
+      const utcHour = now.getUTCHours();
+      const chosenHour = cycleHours.find(h => utcHour >= h) ?? 18;
+      const runDate = new Date(Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate(),
+        chosenHour,
+        0,
+        0
+      ));
+      return runDate.toISOString().slice(0, 16);
+    }
+
+    function formatEasternTime(isoStr) {
+      if (!isoStr) return "Time N/A (ET)";
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return `${isoStr} ET`;
+      return d.toLocaleString("en-US", {
+        timeZone: "America/New_York",
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        timeZoneName: "short"
+      });
+    }
+
+    function formatEasternHourShort(isoStr) {
+      if (!isoStr) return "ET";
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return isoStr.slice(11, 16) || "ET";
+      return d.toLocaleTimeString("en-US", {
+        timeZone: "America/New_York",
+        hour: "numeric"
+      });
+    }
+
+    function findCurrentHourIndex(times) {
+      if (!Array.isArray(times) || !times.length) return 0;
+      const nowMs = Date.now();
+      let bestIdx = 0;
+      let bestDiff = Infinity;
+      for (let i = 0; i < times.length; i++) {
+        const tMs = new Date(times[i]).getTime();
+        if (Number.isNaN(tMs)) continue;
+        if (tMs <= nowMs && nowMs - tMs < 3600 * 1000) return i;
+        const diff = Math.abs(tMs - nowMs);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestIdx = i;
+        }
+      }
+      return bestIdx;
+    }
+
+    function gustToColor0to80(mph) {
+      const t = Math.max(0, Math.min(1, (Number(mph) || 0) / 80));
+      const stops = [
+        { pos: 0.00, r: 56,  g: 189, b: 248 },
+        { pos: 0.25, r: 52,  g: 211, b: 153 },
+        { pos: 0.50, r: 251, g: 191, b: 36  },
+        { pos: 0.75, r: 251, g: 146, b: 60  },
+        { pos: 1.00, r: 239, g: 68,  b: 68  }
+      ];
+      let a = stops[0];
+      let b = stops[stops.length - 1];
+      for (let i = 0; i < stops.length - 1; i++) {
+        if (t >= stops[i].pos && t <= stops[i + 1].pos) {
+          a = stops[i];
+          b = stops[i + 1];
+          break;
+        }
+      }
+      const span = Math.max(0.0001, b.pos - a.pos);
+      const local = (t - a.pos) / span;
+      const r = Math.round(a.r + (b.r - a.r) * local);
+      const g = Math.round(a.g + (b.g - a.g) * local);
+      const bl = Math.round(a.b + (b.b - a.b) * local);
+      return `rgba(${r}, ${g}, ${bl}, 0.86)`;
+    }
+
+    function setPage(pageId) {
+      state.page = pageId;
+      document.querySelectorAll("#page-tabs button").forEach(b => {
+        b.classList.toggle("active", b.dataset.page === pageId);
+      });
+      document.querySelectorAll(".page-panel").forEach(sec => {
+        sec.classList.toggle("active", sec.id === `page-${pageId}`);
+      });
+      if (pageId === "nws-products") renderNwsCharts();
+      if (pageId === "models") updateModelCharts();
+    }
+
+    async function loadLiveJsonIfPresent() {
+      try {
+        const res = await fetch("./data/resorts_live.json", { cache: "no-store" });
+        if (!res.ok) throw new Error("Not found");
+        state.liveJson = await res.json();
+        document.getElementById("diag-live-json").textContent = "resorts_live.json: Connected";
+      } catch {
+        state.liveJson = null;
+        document.getElementById("diag-live-json").textContent = "resorts_live.json: Not yet published";
+      }
+    }
+
+    function parseWindNumber(windStr) {
+      if (!windStr) return 0;
+      const nums = [...String(windStr).matchAll(/(\d+(?:\.\d+)?)/g)].map(m => Number(m[1]));
+      return nums.length ? Math.max(...nums) : 0;
+    }
+
+    function extractGustMphForPeriod(period, hourlyPeriods = []) {
+      if (typeof period?.windGust === "number" && !Number.isNaN(period.windGust)) {
+        return Number(period.windGust);
+      }
+      if (period?.windGust) {
+        const num = parseWindNumber(period.windGust);
+        if (num > 0) return num;
+      }
+      const m = String(period?.windSpeed || "").match(/gusts?\s*(?:to|up to)?\s*(\d+(?:\s*(?:to|-)\s*\d+)?)\s*mph/i);
+      if (m) {
+        const gNum = parseWindNumber(m[1]);
+        if (gNum > 0) return gNum;
+      }
+      if (period?.startTime && Array.isArray(hourlyPeriods) && hourlyPeriods.length) {
+        const startMs = new Date(period.startTime).getTime();
+        const endMs = period.endTime ? new Date(period.endTime).getTime() : startMs + 12 * 3600 * 1000;
+        let maxGust = 0;
+        for (const hp of hourlyPeriods) {
+          const tMs = new Date(hp.startTime).getTime();
+          if (tMs >= startMs && tMs < endMs) {
+            const gVal = typeof hp.windGust === "number"
+              ? hp.windGust
+              : parseWindNumber(hp.windGust || "");
+            if (gVal > maxGust) maxGust = gVal;
+          }
+        }
+        if (maxGust > 0) return Number(maxGust);
+      }
+      return 0;
+    }
+
+    function formatPrecipChanceLine(period, gridPopSeries) {
+      let popVal = period?.probabilityOfPrecipitation?.value;
+      if (typeof popVal !== "number" && Array.isArray(gridPopSeries) && period?.startTime) {
+        const startMs = new Date(period.startTime).getTime();
+        const endMs = period.endTime ? new Date(period.endTime).getTime() : startMs + 12 * 3600 * 1000;
+        const matching = gridPopSeries.filter(entry => {
+          const t = new Date(entry.validTime.split("/")[0]).getTime();
+          return typeof entry.value === "number" && t >= startMs && t < endMs;
+        });
+        if (matching.length) {
+          popVal = Math.max(...matching.map(m => m.value));
+        }
+      }
+      if (typeof popVal !== "number" || Number.isNaN(popVal)) return null;
+      const rounded10 = Math.round(popVal / 10) * 10;
+      if (rounded10 <= 0) return null;
+
+      const fText = String(period?.shortForecast || "");
+      const hasSnow = /snow|flurries|blizzard|sleet|wintry/i.test(fText);
+      const hasRain = /rain|shower|drizzle/i.test(fText);
+      if (hasSnow && !hasRain) return `${rounded10}% chance of snow`;
+      if (hasRain && !hasSnow) return `${rounded10}% chance of rain`;
+      if (hasRain && hasSnow) return `${rounded10}% chance of rain/snow`;
+      return `${rounded10}% chance of any precipitation`;
+    }
+
+    function calcWetBulbF(tempF, rh) {
+      if (typeof tempF !== "number" || Number.isNaN(tempF) || typeof rh !== "number" || Number.isNaN(rh)) {
+        return null;
+      }
+      const c = (tempF - 32) * (5 / 9);
+      const clampedRh = Math.max(5, Math.min(100, rh));
+      const twC =
+        c * Math.atan(0.151977 * Math.pow(clampedRh + 8.313659, 0.5)) +
+        Math.atan(c + clampedRh) -
+        Math.atan(clampedRh - 1.676331) +
+        0.00391838 * Math.pow(clampedRh, 1.5) * Math.atan(0.023101 * clampedRh) -
+        4.686035;
+      return Number(((twC * 9) / 5 + 32).toFixed(1));
+    }
+
+    function buildSpecificAlertUrl(feature, resort) {
+      const props = feature?.properties || {};
+      if (props.web) return props.web;
+      if (feature?.id && String(feature.id).startsWith("http")) return String(feature.id);
+      const wfo = (resort.wfo || "BUF").toLowerCase();
+      return `https://www.weather.gov/${wfo}/`;
+    }
+
+    function renderResortHeaderAndOps(resort) {
+      document.getElementById("p1-resort-name").textContent = resort.name.toUpperCase();
+      document.getElementById("p1-resort-meta").textContent = `${resort.town} · ${resort.elev.toLocaleString()} ft · WFO ${resort.wfo}`;
+
+      const liveEntry = state.liveJson && state.liveJson.resorts ? state.liveJson.resorts[resort.id] : null;
+      renderCreatorContext(resort, liveEntry);
+
+      if (liveEntry && liveEntry.base_depth_in != null) {
+        document.getElementById("op-base").textContent = `${liveEntry.base_depth_in}"`;
+        document.getElementById("op-base-note").textContent = liveEntry.surface || "Scraped report";
+      } else {
+        document.getElementById("op-base").textContent = "—";
+        document.getElementById("op-base-note").textContent = "No 2026–27 report yet";
+      }
+
+      document.getElementById("op-season").textContent =
+        liveEntry && liveEntry.seasonal_snow_in != null ? `${liveEntry.seasonal_snow_in}"` : "—";
+      document.getElementById("op-ops-note").textContent =
+        liveEntry && liveEntry.terrain_status ? liveEntry.terrain_status : "Terrain/Lifts: No report yet";
+
+      document.getElementById("resort-links").innerHTML = `
+        <a href="${resort.url}" target="_blank" rel="noopener noreferrer">Official Resort Site ↗</a>
+        <a href="https://iskiny.com/mountains/snow-reports/" target="_blank" rel="noopener noreferrer">SKI NY Snow Reports ↗</a>
+        <a href="https://iskiny.com/webcams/" target="_blank" rel="noopener noreferrer">SKI NY Webcams ↗</a>
+        <a href="https://www.wpc.ncep.noaa.gov/Prob_Precip/" target="_blank" rel="noopener noreferrer">WPC Prob Precip ↗</a>
+      `;
+    }
+
+    function upsertChart(key, canvasId, type, labels, datasets, yTitle, extraOptions = {}) {
+      const el = document.getElementById(canvasId);
+      if (!el) return;
+      if (charts[key]) charts[key].destroy();
+
+      const baseScales = {
+        x: { ticks: { color: "#cbd5e1" }, grid: { color: "rgba(148,163,184,0.1)" } },
+        y: {
+          title: { display: true, text: yTitle, color: "#94a3b8" },
+          ticks: { color: "#cbd5e1" },
+          grid: { color: "rgba(148,163,184,0.12)" }
+        }
+      };
+
+      charts[key] = new Chart(el.getContext("2d"), {
+        type,
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          ...extraOptions,
+          plugins: {
+            legend: { labels: { color: "#cbd5e1", boxWidth: 12 } },
+            ...(extraOptions.plugins || {})
+          },
+          scales: {
+            ...baseScales,
+            ...(extraOptions.scales || {})
+          }
+        }
+      });
+    }
+
+    function renderNwsCharts() {
+      const pLabels = state.nwsPeriods6.map(p => p.name);
+      const pWinds = state.nwsPeriods6.map(p => parseWindNumber(p.windSpeed));
+      const pGusts = state.nwsPeriods6.map(p => extractGustMphForPeriod(p, state.nwsHourlyPeriods));
+
+      upsertChart(
+        "nwsWind",
+        "nws-wind-chart",
+        "bar",
+        pLabels.length ? pLabels : ["P1", "P2", "P3", "P4", "P5", "P6"],
+        [
+          { label: "NWS Wind (mph)", data: pWinds, backgroundColor: "rgba(56,189,248,0.78)" },
+          { label: "NWS Wind Gust (mph)", data: pGusts, backgroundColor: "rgba(251,191,36,0.78)" }
+        ],
+        "Speed (mph)",
+        { scales: { y: { beginAtZero: true } } }
+      );
+
+      upsertChart(
+        "nwsWetBulb",
+        "nws-wetbulb-chart",
+        "line",
+        state.nwsWetBulb12h.map(item => item.label),
+        [{
+          label: "NWS Grid Wet-Bulb (°F)",
+          data: state.nwsWetBulb12h.map(item => item.tw),
+          borderColor: "#38bdf8",
+          backgroundColor: "rgba(56,189,248,0.2)",
+          tension: 0.3,
+          fill: true
+        }],
+        "°F"
+      );
+    }
+
+    function sumGridSeriesHours(series, hours) {
+      if (!Array.isArray(series) || !series.length) return null;
+      const nowMs = Date.now();
+      const endMs = nowMs + hours * 3600 * 1000;
+      let totalIn = 0;
+      let found = false;
+
+      for (const item of series) {
+        if (typeof item.value !== "number" || Number.isNaN(item.value)) continue;
+        const [startPart, durPart] = String(item.validTime || "").split("/");
+        const startMs = new Date(startPart).getTime();
+        if (Number.isNaN(startMs)) continue;
+        let durHours = 1;
+        if (durPart && durPart.startsWith("PT")) {
+          const hMatch = durPart.match(/(\d+)H/);
+          if (hMatch) durHours = Number(hMatch[1]);
+        }
+        const segEndMs = startMs + durHours * 3600 * 1000;
+        if (segEndMs <= nowMs || startMs >= endMs) continue;
+        const overlapStart = Math.max(startMs, nowMs);
+        const overlapEnd = Math.min(segEndMs, endMs);
+        const frac = Math.max(0, (overlapEnd - overlapStart) / (durHours * 3600 * 1000));
+        totalIn += (item.value / 25.4) * frac;
+        found = true;
+      }
+      return found ? Number(totalIn.toFixed(1)) : null;
+    }
+
+    async function loadNwsForecastAndAlerts(resort) {
+      const headers = { "User-Agent": "(AfterHoursWX, afterhourswx@example.com)", "Accept": "application/geo+json" };
+      const headlineBox = document.getElementById("headline-box");
+      const headlineText = document.getElementById("headline-text");
+      const periodsEl = document.getElementById("nws-periods");
+      const liveEntry = state.liveJson && state.liveJson.resorts ? state.liveJson.resorts[resort.id] : null;
+
+      let gridPopSeries = [];
+      let gridSnowSeries = [];
+      let countyZoneIds = [];
+
+      try {
+        const ptRes = await fetch(`https://api.weather.gov/points/${resort.lat.toFixed(4)},${resort.lon.toFixed(4)}`, { headers });
+        const ptData = await ptRes.json();
+        const { gridId, gridX, gridY, forecastGridData, forecastHourly, county } = ptData.properties;
+        document.getElementById("nws-grid-info").textContent = `NWS ${gridId} (${gridX},${gridY})`;
+
+        if (county) {
+          const zoneCode = String(county).split("/").pop();
+          if (zoneCode) countyZoneIds.push(zoneCode);
+        }
+
+        if (forecastGridData) {
+          try {
+            const gdRes = await fetch(forecastGridData, { headers });
+            const gdJson = await gdRes.json();
+            gridPopSeries = gdJson?.properties?.probabilityOfPrecipitation?.values || [];
+            gridSnowSeries = gdJson?.properties?.snowfallAmount?.values || [];
+          } catch {
+            // Optional gridpoint layer
+          }
+        }
+
+        let hourlyPeriods = [];
+        if (forecastHourly) {
+          try {
+            const hrRes = await fetch(forecastHourly, { headers });
+            const hrJson = await hrRes.json();
+            hourlyPeriods = hrJson?.properties?.periods || [];
+          } catch {
+            // Optional hourly layer
+          }
+        }
+        state.nwsHourlyPeriods = hourlyPeriods;
+
+        const fcRes = await fetch(`https://api.weather.gov/gridpoints/${gridId}/${gridX},${gridY}/forecast`, { headers });
+        const fcData = await fcRes.json();
+        const periods = (fcData.properties.periods || []).slice(0, 6);
+        state.nwsPeriods6 = periods;
+
+        if (periods.length) {
+          document.getElementById("cur-temp").textContent = `${periods[0].temperature}°${periods[0].temperatureUnit}`;
+          document.getElementById("cur-wind").textContent = `Wind: ${periods[0].windSpeed} ${periods[0].windDirection || ""}`;
+        }
+
+        periodsEl.innerHTML = periods.map(p => {
+          const precipLine = formatPrecipChanceLine(p, gridPopSeries);
+          return `
+            <div class="period-box">
+              <div class="period-head">
+                <strong>${p.name}</strong>
+                <span class="wx-icon" title="${p.shortForecast}">${weatherIconForForecast(p.shortForecast)}</span>
+              </div>
+              <div class="period-line"><span class="k">Temperature:</span> <strong>${p.temperature}°${p.temperatureUnit}</strong></div>
+              <div class="period-line"><span class="k">Winds:</span> ${p.windSpeed || "—"} ${p.windDirection || ""}</div>
+              ${precipLine ? `<div class="period-line">${precipLine}</div>` : ""}
+            </div>
+          `;
+        }).join("");
+
+        const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=${resort.lat}&longitude=${resort.lon}` +
+          `&hourly=wet_bulb_temperature_2m,temperature_2m,relative_humidity_2m` +
+          `&forecast_days=2&temperature_unit=fahrenheit&timezone=America%2FNew_York`;
+        const omRes = await fetch(omUrl);
+        const omJson = await omRes.json();
+        const oh = omJson.hourly || {};
+        const startIdx = findCurrentHourIndex(oh.time || []);
+        const nwsWb = [];
+        for (let k = 0; k < 12; k++) {
+          const i = startIdx + k;
+          const tIso = oh.time?.[i];
+          const directTw = oh.wet_bulb_temperature_2m?.[i];
+          const tw = typeof directTw === "number" && !Number.isNaN(directTw)
+            ? Number(directTw.toFixed(1))
+            : calcWetBulbF(oh.temperature_2m?.[i], oh.relative_humidity_2m?.[i]);
+          nwsWb.push({ label: formatEasternHourShort(tIso), tw: tw ?? 0 });
+        }
+        state.nwsWetBulb12h = nwsWb;
+      } catch {
+        state.nwsPeriods6 = [];
+        state.nwsHourlyPeriods = [];
+        state.nwsWetBulb12h = [];
+        periodsEl.textContent = "Unable to load NWS 72-hour spot forecast.";
+      }
+
+      try {
+        const alertQueryUrl = countyZoneIds.length
+          ? `https://api.weather.gov/alerts/active?zone=${encodeURIComponent(countyZoneIds.join(","))}`
+          : `https://api.weather.gov/alerts/active?point=${resort.lat},${resort.lon}`;
+        const alertRes = await fetch(alertQueryUrl, { headers });
+        const alertData = await alertRes.json();
+        let feats = alertData.features || [];
+        if (!feats.length && countyZoneIds.length) {
+          const ptAlertRes = await fetch(`https://api.weather.gov/alerts/active?point=${resort.lat},${resort.lon}`, { headers });
+          const ptAlertData = await ptAlertRes.json();
+          feats = ptAlertData.features || [];
+        }
+
+        if (feats.length) {
+          headlineBox.className = "headline-box hazard";
+          headlineText.innerHTML = feats.map(f => {
+            const title = f.properties.headline || f.properties.event || "NWS Alert";
+            const alertUrl = buildSpecificAlertUrl(f, resort);
+            return `<a class="alert-link" href="${alertUrl}" target="_blank" rel="noopener noreferrer">${title} ↗</a>`;
+          }).join("");
+        } else {
+          headlineBox.className = "headline-box";
+          headlineText.innerHTML = `<a class="clear-wfo-link" href="${wfoHomeUrl(resort)}" target="_blank" rel="noopener noreferrer">No hazardous weather at this time (NWS ${resort.wfo} ↗)</a>`;
+        }
+      } catch {
+        headlineBox.className = "headline-box";
+        headlineText.innerHTML = `<a class="clear-wfo-link" href="${wfoHomeUrl(resort)}" target="_blank" rel="noopener noreferrer">No hazardous weather at this time (NWS ${resort.wfo} ↗)</a>`;
+      }
+
+      const nwsRange = liveEntry?.nws_snow_range || null;
+      document.getElementById("snow-low").textContent = nwsRange?.low != null ? `${nwsRange.low}"` : '0.0"';
+      document.getElementById("snow-exp").textContent = nwsRange?.expected != null ? `${nwsRange.expected}"` : '0.0"';
+      document.getElementById("snow-high").textContent = nwsRange?.high != null ? `${nwsRange.high}"` : '0.0"';
+
+      const wpcSpot = liveEntry?.wpc_expected_snow || {};
+      const s6 = wpcSpot["6h"] ?? sumGridSeriesHours(gridSnowSeries, 6) ?? 0;
+      const s12 = wpcSpot["12h"] ?? sumGridSeriesHours(gridSnowSeries, 12) ?? 0;
+      const s24 = wpcSpot["24h"] ?? sumGridSeriesHours(gridSnowSeries, 24) ?? 0;
+      document.getElementById("snow-6h").textContent = `${Number(s6).toFixed(1)}"`;
+      document.getElementById("snow-12h").textContent = `${Number(s12).toFixed(1)}"`;
+      document.getElementById("snow-24h").textContent = `${Number(s24).toFixed(1)}"`;
+
+      if (state.page === "nws-products") renderNwsCharts();
+    }
+
+    async function fetchModelBundle(resort, spec) {
+      const cacheKey = `${resort.id}:${spec.key}`;
+      if (state.modelCache[cacheKey]) return state.modelCache[cacheKey];
+
+      const vars = "snowfall,wind_gusts_10m,wet_bulb_temperature_2m,temperature_2m,relative_humidity_2m";
+      const baseParams =
+        `latitude=${resort.lat}&longitude=${resort.lon}` +
+        `&models=${encodeURIComponent(spec.modelParam)}` +
+        `&hourly=${vars}` +
+        `&forecast_days=4&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=America%2FNew_York`;
+
+      try {
+        let json = null;
+        if (spec.synoptic48Only) {
+          const runIso = getLatestSynopticRunIso();
+          const runRes = await fetch(`https://api.open-meteo.com/v1/forecast?${baseParams}&run=${encodeURIComponent(runIso)}`);
+          if (runRes.ok) {
+            const candidate = await runRes.json();
+            if (candidate?.hourly?.time?.length) json = candidate;
+          }
+        }
+        if (!json) {
+          const res = await fetch(`${spec.endpoint}?${baseParams}`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          json = await res.json();
+        }
+
+        const h = json.hourly || {};
+        const bundle = {
+          key: spec.key,
+          label: spec.label,
+          gustLabel: spec.gustLabel || spec.label,
+          group: spec.group,
+          color: spec.color,
+          maxHours: spec.maxHours || 72,
+          times: h.time || [],
+          snowfallCm: h.snowfall || [],
+          gustMph: h.wind_gusts_10m || [],
+          wetBulbF: h.wet_bulb_temperature_2m || [],
+          tempF: h.temperature_2m || [],
+          rh: h.relative_humidity_2m || [],
+          ok: true
+        };
+        state.modelCache[cacheKey] = bundle;
+        return bundle;
+      } catch {
+        const fallback = {
+          key: spec.key,
+          label: spec.label,
+          gustLabel: spec.gustLabel || spec.label,
+          group: spec.group,
+          color: spec.color,
+          maxHours: spec.maxHours || 72,
+          times: [],
+          snowfallCm: [],
+          gustMph: [],
+          wetBulbF: [],
+          tempF: [],
+          rh: [],
+          ok: false
+        };
+        state.modelCache[cacheKey] = fallback;
+        return fallback;
+      }
+    }
+
+    function snowTotal10to1(bundle, requestedHours) {
+      const startIdx = findCurrentHourIndex(bundle.times || []);
+      const effectiveHours = Math.min(requestedHours, bundle.maxHours || requestedHours);
+      const slice = (bundle.snowfallCm || []).slice(startIdx, startIdx + effectiveHours);
+      const totalIn = slice.reduce((acc, cm) => {
+        if (typeof cm !== "number" || Number.isNaN(cm)) return acc;
+        return acc + (cm / 2.54);
+      }, 0);
+      return Number(totalIn.toFixed(1));
+    }
+
+    function maxGustDetailInWindow(bundle, requestedHours, resortId) {
+      const startIdx = findCurrentHourIndex(bundle.times || []);
+      const effectiveHours = Math.min(requestedHours, bundle.maxHours || requestedHours, 48);
+      const liveEntry = state.liveJson && state.liveJson.resorts ? state.liveJson.resorts[resortId] : null;
+      const liveGusts = liveEntry?.models?.[bundle.key]?.gusts_mph;
+      const arr = Array.isArray(liveGusts) && liveGusts.length ? liveGusts : (bundle.gustMph || []);
+      const times = bundle.times || [];
+
+      let maxVal = 0;
+      let maxTimeIso = null;
+
+      const endIdx = Math.min(startIdx + effectiveHours, arr.length);
+      for (let i = startIdx; i < endIdx; i++) {
+        const v = arr[i];
+        if (typeof v === "number" && !Number.isNaN(v) && v >= maxVal) {
+          maxVal = v;
+          maxTimeIso = times[i] || null;
+        }
+      }
+
+      return {
+        mph: Number(maxVal.toFixed(1)),
+        timeEt: maxTimeIso ? formatEasternTime(maxTimeIso) : "No gust timestamp (ET)"
+      };
+    }
+
+    function get12hWetBulbSeries(bundle) {
+      const startIdx = findCurrentHourIndex(bundle.times || []);
+      const out = [];
+      for (let k = 0; k < 12; k++) {
+        const i = startIdx + k;
+        const direct = bundle.wetBulbF?.[i];
+        const val = typeof direct === "number" && !Number.isNaN(direct)
+          ? Number(direct.toFixed(1))
+          : calcWetBulbF(bundle.tempF?.[i], bundle.rh?.[i]);
+        out.push(val);
+      }
+      return out;
+    }
+
+    async function updateModelCharts() {
+      const resort = getCurrentResort();
+      const snowHrs = Number(document.getElementById("model-snow-window").value) || 72;
+      const gustHrs = Math.min(48, Number(document.getElementById("model-gust-window").value) || 48);
+
+      const bundles = await Promise.all(MODEL_SPECS.map(spec => fetchModelBundle(resort, spec)));
+      const byKey = new Map(bundles.map(b => [b.key, b]));
+
+      const hrKeys = ["rrfs", "hrrr", "rgem"];
+      const hrLabels = hrKeys.map(k => byKey.get(k).label);
+      const hrSnowVals = hrKeys.map(k => snowTotal10to1(byKey.get(k), snowHrs));
+
+      const glKeys = ["nbm", "gfs", "ecmwf", "cmc"];
+      const glLabels = glKeys.map(k => byKey.get(k).label);
+      const glSnowVals = glKeys.map(k => snowTotal10to1(byKey.get(k), snowHrs));
+
+      upsertChart(
+        "modelHrSnow",
+        "model-highres-snow-chart",
+        "bar",
+        hrLabels,
+        [{ label: `10:1 Snow (${snowHrs}h req) [in]`, data: hrSnowVals, backgroundColor: "rgba(56,189,248,0.75)" }],
+        "Inches (10:1)",
+        { scales: { y: { beginAtZero: true } } }
+      );
+
+      upsertChart(
+        "modelGlSnow",
+        "model-global-snow-chart",
+        "bar",
+        glLabels,
+        [{ label: `10:1 Snow (${snowHrs}h) [in]`, data: glSnowVals, backgroundColor: "rgba(129,140,248,0.75)" }],
+        "Inches (10:1)",
+        { scales: { y: { beginAtZero: true } } }
+      );
+
+      const gustOrder = ["rrfs", "hrrr", "rgem", "nbm", "gfs", "ecmwf", "cmc"];
+      const gustDetails = gustOrder.map(k => {
+        const b = byKey.get(k);
+        const det = maxGustDetailInWindow(b, gustHrs, resort.id);
+        return { label: b.gustLabel, mph: det.mph, timeEt: det.timeEt };
+      });
+      state.gustMetaList = gustDetails;
+
+      upsertChart(
+        "modelGust",
+        "model-gust-chart",
+        "bar",
+        gustDetails.map(d => d.label),
+        [{
+          label: `Max Wind Gust (${gustHrs}h) [mph]`,
+          data: gustDetails.map(d => d.mph),
+          backgroundColor: gustDetails.map(d => gustToColor0to80(d.mph)),
+          borderColor: "rgba(241, 245, 249, 0.35)",
+          borderWidth: 1
+        }],
+        "Wind Gust (mph)",
+        {
+          scales: {
+            y: { min: 0, max: 80, ticks: { stepSize: 20, color: "#cbd5e1" } }
+          },
+          plugins: {
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const info = state.gustMetaList[ctx.dataIndex];
+                  return `Max Gust: ${ctx.parsed.y} mph · Peak Time: ${info?.timeEt || "N/A"}`;
+                }
+              }
+            }
+          }
+        }
+      );
+
+      const activeNames = bundles.filter(b => b.ok && (b.snowfallCm.length || b.gustMph.length)).map(b => b.gustLabel);
+      document.getElementById("model-gust-notes").textContent =
+        `Active feeds: ${activeNames.length ? activeNames.join(", ") : "None"} · Gust window capped at 48h (HRRR-aligned) · Hover any bar for Eastern Time of peak gust.`;
+
+      const refBundle = bundles.find(b => b.times && b.times.length > 0);
+      const refTimes = refBundle?.times || [];
+      const refStartIdx = findCurrentHourIndex(refTimes);
+      const wb12Labels = Array.from({ length: 12 }, (_, k) => {
+        const tIso = refTimes[refStartIdx + k];
+        return tIso ? formatEasternHourShort(tIso) : `+${k + 1}h ET`;
+      });
+
+      const wbDatasets = bundles
+        .filter(b => b.ok)
+        .map(b => ({
+          label: b.gustLabel,
+          data: get12hWetBulbSeries(b),
+          borderColor: b.color,
+          backgroundColor: b.color,
+          tension: 0.28,
+          fill: false,
+          pointRadius: 2.5
+        }));
+
+      upsertChart(
+        "modelWetBulb",
+        "model-wetbulb-chart",
+        "line",
+        wb12Labels,
+        wbDatasets,
+        "Wet-Bulb Temp (°F)"
+      );
+    }
+
+    async function selectResort(resortId) {
+      state.resortId = resortId;
+      renderRegionTabsAndDropdown();
+      const resort = getCurrentResort();
+      renderResortHeaderAndOps(resort);
+      document.getElementById("diag-status").textContent = `Loading ${resort.name}...`;
+      await loadNwsForecastAndAlerts(resort);
+      await updateModelCharts();
+      document.getElementById("diag-status").textContent = `Updated ${new Date().toLocaleTimeString()} · ${resort.name}`;
+    }
+
+    (function initSnow() {
+      const canvas = document.getElementById("snow-canvas");
+      const ctx = canvas.getContext("2d");
+      let w = (canvas.width = window.innerWidth);
+      let h = (canvas.height = window.innerHeight);
+
+      window.addEventListener("resize", () => {
+        w = canvas.width = window.innerWidth;
+        h = canvas.height = window.innerHeight;
+      });
+
+      const flakes = Array.from({ length: 60 }, () => ({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: Math.random() * 2 + 0.8,
+        vy: Math.random() * 0.85 + 0.35,
+        vx: (Math.random() - 0.5) * 0.4,
+        alpha: Math.random() * 0.5 + 0.2
+      }));
+
+      function step() {
+        ctx.clearRect(0, 0, w, h);
+        if (state.snowEnabled) {
+          for (const f of flakes) {
+            f.y += f.vy;
+            f.x += f.vx;
+            if (f.y > h) { f.y = -5; f.x = Math.random() * w; }
+            if (f.x > w) f.x = 0;
+            if (f.x < 0) f.x = w;
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(226, 232, 240, ${f.alpha})`;
+            ctx.fill();
+          }
+        }
+        requestAnimationFrame(step);
+      }
+      step();
+    })();
+
+    document.querySelectorAll("#page-tabs button").forEach(btn => {
+      btn.onclick = () => setPage(btn.dataset.page);
+    });
+
+    document.getElementById("snow-toggle-btn").onclick = (e) => {
+      state.snowEnabled = !state.snowEnabled;
+      e.target.textContent = `Snowfall BG: ${state.snowEnabled ? "On" : "Off"}`;
+      e.target.classList.toggle("active", state.snowEnabled);
+    };
+
+    document.getElementById("refresh-btn").onclick = () => {
+      state.modelCache = {};
+      selectResort(state.resortId);
+    };
+
+    document.getElementById("model-snow-window").onchange = updateModelCharts;
+    document.getElementById("model-gust-window").onchange = updateModelCharts;
+
+    (async function init() {
+      renderRegionTabsAndDropdown();
+      await loadLiveJsonIfPresent();
+      await selectResort(state.resortId);
+    })();
+  </script>
+</body>
+</html>
